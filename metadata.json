@@ -1,0 +1,6 @@
+{
+  "name": "Sol Penance",
+  "description": "A dark solarpunk mage metroidvania built on Oak engine principles, optimized for low-end hardware, with energy blade melee, dynamic solar & star beam casting, and deep Metroidvania exploration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
