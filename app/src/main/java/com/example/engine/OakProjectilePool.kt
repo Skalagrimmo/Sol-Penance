@@ -28,6 +28,7 @@ class OakProjectile {
     var type: ProjectileType = ProjectileType.STAR_SHARD_HOMING
     var active: Boolean = false
     val hitbox = OakRect()
+    val hitEnemyIds = mutableSetOf<String>()
 
     fun spawn(
         px: Float,
@@ -53,6 +54,7 @@ class OakProjectile {
         isFriendly = friendly
         type = pType
         active = true
+        hitEnemyIds.clear()
         updateHitbox()
     }
 
@@ -138,10 +140,17 @@ class OakProjectilePool(capacity: Int = 80) {
         }
     }
 
-    fun update(dt: Float, particles: OakParticlePool, nearestEnemy: OakEntity? = null) {
+    fun update(dt: Float, particles: OakParticlePool, nearestEnemy: OakEntity? = null, tilemap: OakTilemap? = null) {
         for (p in pool) {
             if (p.active) {
+                val oldX = p.x; val oldY = p.y
                 p.update(dt, particles, nearestEnemy)
+                if (tilemap != null && p.active) {
+                    val dx = p.x - oldX; val dy = p.y - oldY
+                    val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                    if (tilemap.isSolidTile((p.x / tilemap.tileSize).toInt(), (p.y / tilemap.tileSize).toInt()) ||
+                        (distance > 0f && tilemap.raycastSolid(oldX, oldY, dx / distance, dy / distance, distance) < distance)) p.active = false
+                }
             }
         }
     }

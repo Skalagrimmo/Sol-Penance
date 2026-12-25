@@ -59,7 +59,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             maxHealth = 100f,
             currentLux = 100f,
             maxLux = 100f,
-            currentRoomId = "ROOM_VERDANT_CANOPY_1"
+            currentRoomId = "ROOM_VERDANT_CANOPY_1",
+            playerY = 500f, equippedRelics = "", activatedMonoliths = ""
         )
         engine.loadSaveSlot(newSlot)
         saveGameProgress()
@@ -70,8 +71,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveGameProgress() {
+        if (engine.currentRoomId == "CUSTOM_LEVEL") return
+        val snapshot = engine.toSaveSlotEntity()
         viewModelScope.launch {
-            repository.saveGame(engine.toSaveSlotEntity())
+            repository.saveGame(snapshot)
         }
     }
 

@@ -99,13 +99,11 @@ fun TouchControlsOverlay(
                                     } else {
                                         if (totalDx > threshold) {
                                             // Swipe Right -> Solar Dash Right
-                                            engine.inputMove(1f)
-                                            engine.inputSolarDash()
+                                            engine.inputDirectionalDash(1f)
                                             gestureFeedbackText = "SWIPE RIGHT ➔ SOLAR DASH"
                                         } else if (totalDx < -threshold) {
                                             // Swipe Left -> Solar Dash Left
-                                            engine.inputMove(-1f)
-                                            engine.inputSolarDash()
+                                            engine.inputDirectionalDash(-1f)
                                             gestureFeedbackText = "SWIPE LEFT ➔ SOLAR DASH"
                                         }
                                     }
@@ -163,13 +161,13 @@ fun TouchControlsOverlay(
         // Edit Layout Top Control Bar
         Row(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 12.dp, end = 60.dp),
+                .align(Alignment.CenterStart)
+                .padding(start = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                onClick = { isEditLayoutMode = !isEditLayoutMode },
+                onClick = { engine.cancelInput(); isEditLayoutMode = !isEditLayoutMode },
                 shape = RoundedCornerShape(8.dp),
                 color = if (isEditLayoutMode) SolarGold else Color(0xCC18201C),
                 border = androidx.compose.foundation.BorderStroke(1.dp, SolarGold),
@@ -292,7 +290,8 @@ fun TouchControlsOverlay(
         }
 
         // 2. LEFT SIDE: Virtual D-Pad / Movement Cluster
-        if (settings.controlMode != "GESTURES") {
+        // Movement buttons remain available in gesture mode.
+        run {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -317,14 +316,14 @@ fun TouchControlsOverlay(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(6.dp)
+                    modifier = Modifier.padding(4.dp)
                 ) {
                     TouchActionButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         testTag = "btn_move_left",
                         color = SolarGold,
                         onPress = { if (!isEditLayoutMode) engine.inputMove(-1f) },
-                        onRelease = { if (!isEditLayoutMode) engine.inputMove(0f) }
+                        onRelease = { engine.releaseMove(-1f) }
                     )
 
                     TouchActionButton(
@@ -338,7 +337,7 @@ fun TouchControlsOverlay(
             }
 
             // 3. RIGHT SIDE: Action Buttons Cluster
-            Box(
+            if (settings.controlMode != "GESTURES" || isEditLayoutMode) Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset { IntOffset(actionsDx.roundToInt(), actionsDy.roundToInt()) }
@@ -364,7 +363,14 @@ fun TouchControlsOverlay(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(6.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TouchActionButton(
+                            icon = Icons.Default.Bolt,
+                            testTag = "btn_heavy_thrust",
+                            color = SunPlasmaOrange,
+                            sizeDp = 50,
+                            onPress = { if (!isEditLayoutMode) engine.inputHeavyChargedThrust() }
+                        )
                         // Solar Dash
                         TouchActionButton(
                             icon = Icons.Default.FastForward,
@@ -399,7 +405,7 @@ fun TouchControlsOverlay(
                             icon = Icons.Default.Hardware,
                             testTag = "btn_melee_blade",
                             color = SolarGold,
-                            sizeDp = 64,
+                            sizeDp = 56,
                             onPress = { if (!isEditLayoutMode) engine.inputLightMeleeCombo() }
                         )
 
@@ -408,7 +414,7 @@ fun TouchControlsOverlay(
                             icon = Icons.Default.ArrowUpward,
                             testTag = "btn_jump",
                             color = ChlorophyllGreen,
-                            sizeDp = 60,
+                            sizeDp = 54,
                             onPress = { if (!isEditLayoutMode) engine.inputJump() }
                         )
                     }
@@ -427,14 +433,21 @@ fun TouchActionButton(
     onPress: () -> Unit,
     onRelease: (() -> Unit)? = null
 ) {
+    val currentPress by rememberUpdatedState(onPress)
+    val currentRelease by rememberUpdatedState(onRelease)
     Surface(
-        onClick = onPress,
         shape = CircleShape,
         color = Color(0xCC18201C),
         border = androidx.compose.foundation.BorderStroke(2.dp, color),
         modifier = Modifier
             .size(sizeDp.dp)
             .testTag(testTag)
+            .pointerInput(testTag) {
+                detectTapGestures(onPress = {
+                    currentPress()
+                    try { tryAwaitRelease() } finally { currentRelease?.invoke() }
+                })
+            }
     ) {
         Box(
             contentAlignment = Alignment.Center,

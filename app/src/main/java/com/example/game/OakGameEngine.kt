@@ -4,14 +4,30 @@ import com.example.data.local.SaveSlotEntity
 import com.example.engine.*
 import com.example.engine.ecs.*
 import com.example.game.world.OakWorldManager
-import com.example.korge.core.KorGeCoroutineEngine
+import androidx.compose.runtime.*
 import com.example.korge.core.KorGeInputEvent
 
 class OakGameEngine(
     val worldManager: OakWorldManager = OakWorldManager()
 ) {
     // KorGE Coroutine Stack Core Engine
-    val korGeEngine = KorGeCoroutineEngine()
+    private val pendingInputs = ArrayDeque<KorGeInputEvent>()
+    private var moveDirection = 0f
+    private var wallJumpTimer = 0f
+    var renderTick by mutableLongStateOf(0L)
+        private set
+    var hudTick by mutableLongStateOf(0L)
+        private set
+    private val collectedRelics = mutableSetOf<String>()
+    private var checkpointRoom = "ROOM_VERDANT_CANOPY_1"
+    private var lastInteractId = ""
+    private var checkpointSave = false
+    private var customSpawnX = 120f
+    private var customSpawnY = 160f
+    fun consumeCheckpointSave(): Boolean = checkpointSave.also { checkpointSave = false }
+    fun publishFrame(refreshHud: Boolean = false) { renderTick++; if (refreshHud) hudTick++ }
+    fun cancelInput() { pendingInputs.clear(); moveDirection = 0f; player.vx = 0f; player.isDashing = false; player.dashTimer = 0f; wallJumpTimer = 0f }
+    private fun queue(event: KorGeInputEvent) { if (pendingInputs.size < 32) pendingInputs.addLast(event) }
 
     // ECS Engine Core
     val ecsWorld = EcsWorld()
@@ -35,8 +51,8 @@ class OakGameEngine(
     var currentSlotId: Int = 1
 
     // Game Flow Flags
-    var isGameOver: Boolean = false
-    var isVictory: Boolean = false
+    var isGameOver by mutableStateOf(false)
+    var isVictory by mutableStateOf(false)
     var currentBannerMessage: String = "Welcome, Sun-Weaver. Seek the Zenith Spire."
     var bannerMessageTimer: Float = 4f
 
@@ -49,18 +65,14 @@ class OakGameEngine(
 
     init {
         loadRoom("ROOM_VERDANT_CANOPY_1", 120f, 480f)
-        
-        // Start KorGE Async Ticker Loop
-        korGeEngine.start { dt ->
-            processPendingInputs()
-        }
+
     }
 
     private fun processPendingInputs() {
         while (true) {
-            val event = korGeEngine.inputChannel.tryReceive().getOrNull() ?: break
+            val event = pendingInputs.removeFirstOrNull() ?: break
             when (event) {
-                is KorGeInputEvent.Move -> executeMove(event.directionX)
+                is KorGeInputEvent.Move -> if (event.directionX != 0f) player.facingRight = event.directionX > 0f
                 is KorGeInputEvent.Jump -> executeJump()
                 is KorGeInputEvent.SolarDash -> executeSolarDash()
                 is KorGeInputEvent.LightMeleeCombo -> executeLightMeleeCombo()
@@ -73,16 +85,25 @@ class OakGameEngine(
     }
 
     fun loadSaveSlot(saveSlot: SaveSlotEntity) {
+        isGameOver = false; isVictory = false
+        checkpointSave = false
+        collectedRelics.clear()
+        if (saveSlot.unlockedSolarDash) collectedRelics.add("RELIC_ROSARY")
+        if (saveSlot.unlockedWallCling) collectedRelics.add("RELIC_VINE_SIGIL")
+        if (saveSlot.unlockedStarSight) collectedRelics.add("RELIC_PRISM_CORE")
+        if (saveSlot.unlockedBeamPhase || saveSlot.maxHealth > 100f) collectedRelics.add("SCRIPTURE_I")
+        checkpointRoom = saveSlot.activatedMonoliths.removePrefix("MONOLITH_").takeIf { worldManager.rooms.containsKey(it) } ?: "ROOM_VERDANT_CANOPY_1"
         currentSlotId = saveSlot.slotId
-        player.health = saveSlot.currentHealth
+        player.heat = 0f
+        player.health = if (saveSlot.currentHealth > 0f) saveSlot.currentHealth.coerceAtMost(saveSlot.maxHealth) else saveSlot.maxHealth
         player.maxHealth = saveSlot.maxHealth
         player.lux = saveSlot.currentLux
         player.maxLux = saveSlot.maxLux
         player.unlockedSolarDash = saveSlot.unlockedSolarDash
         player.unlockedWallCling = saveSlot.unlockedWallCling
-        player.unlockedBeamPhase = saveSlot.unlockedBeamPhase
+        player.unlockedBeamPhase = saveSlot.unlockedBeamPhase || "SCRIPTURE_I" in collectedRelics
         player.unlockedStarSight = saveSlot.unlockedStarSight
-        loadRoom(saveSlot.currentRoomId, saveSlot.playerX, saveSlot.playerY)
+        loadRoom(saveSlot.currentRoomId.takeIf { worldManager.rooms.containsKey(it) } ?: "ROOM_VERDANT_CANOPY_1", saveSlot.playerX, saveSlot.playerY)
     }
 
     fun toSaveSlotEntity(): SaveSlotEntity {
@@ -98,17 +119,24 @@ class OakGameEngine(
             unlockedSolarDash = player.unlockedSolarDash,
             unlockedWallCling = player.unlockedWallCling,
             unlockedBeamPhase = player.unlockedBeamPhase,
-            unlockedStarSight = player.unlockedStarSight
+            unlockedStarSight = player.unlockedStarSight,
+            equippedRelics = collectedRelics.joinToString(","),
+            activatedMonoliths = "MONOLITH_$checkpointRoom"
         )
     }
 
     fun loadRoom(roomId: String, spawnX: Float, spawnY: Float) {
         currentRoomId = roomId
         tilemap = worldManager.buildTilemapForRoom(roomId)
-        player.x = spawnX
-        player.y = spawnY
-        player.vx = 0f
-        player.vy = 0f
+        player.x = spawnX.takeIf { it.isFinite() }?.coerceIn(48f, tilemap.cols * tilemap.tileSize - 48f) ?: 120f
+        player.y = spawnY.takeIf { it.isFinite() }?.coerceIn(52f, 524f) ?: 480f
+        resetTransient()
+        for ((index, id) in tilemap.interactables.toMap()) {
+            if (id in collectedRelics) tilemap.setTile(index % tilemap.cols, index / tilemap.cols, OakTilemap.TILE_EMPTY)
+        }
+        if (player.unlockedBeamPhase) for (i in tilemap.tiles.indices) {
+            if (tilemap.tiles[i] == OakTilemap.TILE_PRISM_DOOR) tilemap.tiles[i] = OakTilemap.TILE_EMPTY
+        }
 
         enemies.clear()
         enemies.addAll(worldManager.spawnEntitiesForRoom(roomId))
@@ -128,7 +156,9 @@ class OakGameEngine(
         camera.maxY = tilemap.rows * tilemap.tileSize
 
         val roomName = worldManager.rooms[roomId]?.name ?: "Sol Spire"
+        camera.update(1f, player.x, player.y)
         showBanner("Entering: $roomName")
+        publishFrame(true)
     }
 
     fun loadCustomLevelMap(
@@ -137,13 +167,15 @@ class OakGameEngine(
         playerSpawnX: Float,
         playerSpawnY: Float
     ) {
+        isGameOver = false; isVictory = false
+        player.health = player.maxHealth; player.lux = player.maxLux
         currentRoomId = "CUSTOM_LEVEL"
         this.tilemap = tilemap
 
+        customSpawnX = playerSpawnX; customSpawnY = playerSpawnY
         player.x = playerSpawnX
         player.y = playerSpawnY
-        player.vx = 0f
-        player.vy = 0f
+        resetTransient()
 
         enemies.clear()
         enemies.addAll(customEntities)
@@ -160,7 +192,18 @@ class OakGameEngine(
         camera.maxX = tilemap.cols * tilemap.tileSize
         camera.maxY = tilemap.rows * tilemap.tileSize
 
+        camera.update(1f, player.x, player.y)
         showBanner("Playtesting Custom Spire Level!")
+        publishFrame(true)
+    }
+
+    private fun resetTransient() {
+        cancelInput(); lastInteractId = ""; player.vy = 0f
+        player.active = true; player.isGrounded = false; player.isWallSliding = false; player.isClimbingVine = false
+        player.isTouchingWallLeft = false; player.isTouchingWallRight = false
+        player.invincibleTimer = 0f; player.parryTimer = 0f; player.attackTimer = 0f; player.staggerTimer = 0f
+        player.animState = PlayerAnimState.IDLE; player.updateHitbox()
+        camera.shakeTimer = 0f; camera.shakeIntensity = 0f
     }
 
     fun showBanner(msg: String, duration: Float = 3.5f) {
@@ -171,49 +214,54 @@ class OakGameEngine(
     // --- CONTROLS INPUT API (KorGE Coroutine Dispatching) ---
 
     fun inputMove(directionX: Float) {
-        korGeEngine.sendInput(KorGeInputEvent.Move(directionX))
+        moveDirection = directionX.coerceIn(-1f, 1f)
+        if (directionX != 0f) player.facingRight = directionX > 0f
     }
+
+    fun releaseMove(direction: Float) { if (moveDirection == direction) inputMove(0f) }
 
     fun inputJump() {
-        korGeEngine.sendInput(KorGeInputEvent.Jump)
+        queue(KorGeInputEvent.Jump)
     }
 
+    fun inputDirectionalDash(direction: Float) { queue(KorGeInputEvent.Move(direction)); queue(KorGeInputEvent.SolarDash) }
+
     fun inputSolarDash() {
-        korGeEngine.sendInput(KorGeInputEvent.SolarDash)
+        queue(KorGeInputEvent.SolarDash)
     }
 
     fun inputLightMeleeCombo() {
-        korGeEngine.sendInput(KorGeInputEvent.LightMeleeCombo)
+        queue(KorGeInputEvent.LightMeleeCombo)
     }
 
     fun inputHeavyChargedThrust() {
-        korGeEngine.sendInput(KorGeInputEvent.HeavyChargedThrust)
+        queue(KorGeInputEvent.HeavyChargedThrust)
     }
 
     fun inputParry() {
-        korGeEngine.sendInput(KorGeInputEvent.Parry)
+        queue(KorGeInputEvent.Parry)
     }
 
     fun inputCastSpell() {
-        korGeEngine.sendInput(KorGeInputEvent.CastSpell)
+        queue(KorGeInputEvent.CastSpell)
     }
 
     fun switchNextSpell() {
-        korGeEngine.sendInput(KorGeInputEvent.SwitchSpell)
+        queue(KorGeInputEvent.SwitchSpell)
     }
 
     // --- COROUTINE EXECUTORS ---
 
     private fun executeMove(directionX: Float) {
-        if (player.staggerTimer > 0f || player.health <= 0f) return
-        if (player.isDashing) return
+        if (player.staggerTimer > 0f || player.health <= 0f) { if (!player.isDashing) player.vx = 0f; return }
+        if (player.isDashing || wallJumpTimer > 0f) return
 
         val moveSpeed = 160f
         player.vx = directionX * moveSpeed
         if (directionX > 0f) player.facingRight = true
         else if (directionX < 0f) player.facingRight = false
 
-        if (player.isGrounded && directionX != 0f) {
+        if (player.isGrounded && directionX != 0f && player.attackTimer <= 0f) {
             player.animState = PlayerAnimState.RUN
             // Footstep particles
             if (Math.random() < 0.2) {
@@ -238,6 +286,7 @@ class OakGameEngine(
             particles.emitBurst(player.x, player.y + player.height / 2f, count = 6, speed = 40f, color = 0xFFFFD700)
         } else if (player.isWallSliding && (player.unlockedWallCling || player.isClimbingVine)) {
             // Wall Jump
+            wallJumpTimer = 0.18f
             player.vy = -360f
             player.vx = if (player.isTouchingWallLeft) 220f else -220f
             player.facingRight = player.isTouchingWallLeft
@@ -247,6 +296,7 @@ class OakGameEngine(
     }
 
     private fun executeSolarDash() {
+        if (player.health <= 0f || player.staggerTimer > 0f) return
         if (!player.unlockedSolarDash) {
             showBanner("Solar Dash is Locked! Find the Sun Artifact.")
             return
@@ -427,7 +477,11 @@ class OakGameEngine(
     // --- MAIN UPDATE TICK ---
 
     fun update(dt: Float) {
+        if (isGameOver || isVictory || !dt.isFinite() || dt <= 0f) return
+        wallJumpTimer = (wallJumpTimer - dt).coerceAtLeast(0f)
+        if (particles.activeLimit != maxParticlesConfig.coerceIn(0, particles.pool.size)) particles.activeLimit = maxParticlesConfig
         processPendingInputs()
+        executeMove(moveDirection)
 
         if (bannerMessageTimer > 0f) {
             bannerMessageTimer -= dt
@@ -439,25 +493,19 @@ class OakGameEngine(
             if (player.lux > player.maxLux) player.lux = player.maxLux
         }
 
-        // Sync to ECS & Execute Systems
-        player.syncToEcs()
-        enemies.forEach { it.syncToEcs() }
-        ecsCombatSystem.update(dt)
-        player.syncFromEcs()
-        enemies.forEach { it.syncFromEcs() }
-
+        // Single authoritative gameplay tick: do not decrement timers in ECS again.
         player.updateTimers(dt)
         physics.updateEntityPhysics(player, tilemap, dt)
 
         // Find nearest active enemy for homing projectiles
-        val nearestEnemy = enemies.filter { it.active }.minByOrNull {
+        val nearestEnemy = enemies.asSequence().filter { it.active }.minByOrNull {
             val dx = it.x - player.x
             val dy = it.y - player.y
             dx * dx + dy * dy
         }
 
         // Update Projectiles & Particles
-        projectiles.update(dt, particles, nearestEnemy)
+        projectiles.update(dt, particles, nearestEnemy, tilemap)
         particles.update(dt)
 
         // Update Camera
@@ -467,14 +515,14 @@ class OakGameEngine(
         val col = (player.x / tilemap.tileSize).toInt()
         val row = (player.y / tilemap.tileSize).toInt()
 
-        if (tilemap.isHazard(col, row)) {
+        if (tilemap.isHazard(col, row) || tilemap.isHazard(col, ((player.hitbox.bottom + 1f) / tilemap.tileSize).toInt())) {
             if (player.takeDamage(20f)) {
                 camera.addShake(8f, 0.3f)
                 particles.emitBurst(player.x, player.y, 10, 90f, color = 0xFFFF5722)
             }
         }
 
-        if (tilemap.getTile(col, row) == OakTilemap.TILE_ENERGY_BARRIER && !player.isDashing) {
+        if (tilemap.getTile(col, row) == OakTilemap.TILE_ENERGY_BARRIER && !player.isDashing && !player.unlockedBeamPhase) {
             if (player.takeDamage(25f)) {
                 showBanner("Barrier Burning! Use Solar Dash to Phase Through.")
                 camera.addShake(10f, 0.35f)
@@ -483,8 +531,11 @@ class OakGameEngine(
 
         // Check Interactor Portals / Save Monoliths / Chests
         val interactId = tilemap.getInteractId(col, row)
-        if (interactId.isNotEmpty()) {
+        if (interactId != lastInteractId && interactId.isNotEmpty()) {
+            lastInteractId = interactId
             if (interactId.startsWith("MONOLITH_")) {
+                checkpointRoom = currentRoomId
+                checkpointSave = true
                 player.health = player.maxHealth
                 player.lux = player.maxLux
                 player.heat = 0f
@@ -494,19 +545,28 @@ class OakGameEngine(
                 val portal = worldManager.rooms[currentRoomId]?.portals?.find { it.targetRoomId == interactId }
                 if (portal != null) {
                     loadRoom(portal.targetRoomId, portal.spawnX, portal.spawnY)
+                    return
                 }
             } else if (interactId.startsWith("RELIC_") || interactId.startsWith("SCRIPTURE_")) {
                 tilemap.setTile(col, row, OakTilemap.TILE_EMPTY)
+                if (!collectedRelics.add(interactId)) return
+                checkpointSave = true
                 when (interactId) {
                     "RELIC_ROSARY" -> {
                         player.unlockedSolarDash = true
                         showBanner("Discovered: Rosary of Chlorophyll! Unlocked Solar Dash.")
+                    }
+                    "RELIC_VINE_SIGIL" -> {
+                        player.unlockedWallCling = true
+                        showBanner("Discovered: Vine Sigil! Wall Cling unlocked.")
                     }
                     "RELIC_PRISM_CORE" -> {
                         player.unlockedStarSight = true
                         showBanner("Discovered: Fractured Prism Key! Unlocked Star Beam Sight.")
                     }
                     "SCRIPTURE_I" -> {
+                        player.unlockedBeamPhase = true
+                        for (i in tilemap.tiles.indices) if (tilemap.tiles[i] == OakTilemap.TILE_PRISM_DOOR) tilemap.tiles[i] = OakTilemap.TILE_EMPTY
                         player.maxHealth += 20f
                         player.health = player.maxHealth
                         showBanner("Discovered: Canon of Overgrowth! +20 Max Health.")
@@ -514,6 +574,8 @@ class OakGameEngine(
                 }
             }
         }
+
+        if (interactId.isEmpty()) lastInteractId = ""
 
         // Update Enemies & Enemy AI
         for (enemy in enemies) {
@@ -548,14 +610,14 @@ class OakGameEngine(
             if (proj.isFriendly) {
                 // Collide against active enemies
                 for (enemy in enemies) {
-                    if (enemy.active && proj.hitbox.intersects(enemy.hitbox)) {
+                    if (enemy.active && proj.hitbox.intersects(enemy.hitbox) && lineClear(if (proj.type == ProjectileType.ENERGY_BLADE_SWOOSH || proj.type == ProjectileType.HEAVY_THRUST_BLADE) player.x else proj.x, proj.y, enemy.x, enemy.y) && proj.hitEnemyIds.add(enemy.id)) {
                         val isHeavy = proj.type == ProjectileType.HEAVY_THRUST_BLADE
                         if (enemy.type == EntityType.ENEMY_SHIELD_KNIGHT && !isHeavy && enemy.facingRight != (proj.vx > 0)) {
                             // Shield Blocked!
                             particles.emitBurst(proj.x, proj.y, 6, 60f, color = 0xFFB8860B)
                             showBanner("Shield Blocked! Use Heavy Charged Thrust.")
                         } else {
-                            val dead = enemy.takeDamage(proj.damage)
+                            enemy.takeDamage(proj.damage)
                             particles.emitBurst(proj.x, proj.y, 8, 80f, color = 0xFFFFD700)
                             if (enemy.health <= 0f) {
                                 enemy.active = false
@@ -568,6 +630,7 @@ class OakGameEngine(
                         }
                         if (proj.type != ProjectileType.SOLAR_BEAM_RAY && proj.type != ProjectileType.SOL_NOVA_RING) {
                             proj.active = false
+                            break
                         }
                     }
                 }
@@ -591,12 +654,24 @@ class OakGameEngine(
             }
         }
 
+        for (enemy in enemies) if (enemy.active && enemy.health <= 0f) {
+            enemy.active = false
+            if (enemy.type == EntityType.BOSS_AETHELGARD) isVictory = true
+        }
+        player.syncToEcs(); enemies.forEach { it.syncToEcs() }
         // Check Player Death
         if (player.health <= 0f) {
             player.animState = PlayerAnimState.DEAD
+            isVictory = false
             isGameOver = true
             showBanner("YOUR SOL-PENANCE HAS FAILED. Press Respawn.")
         }
+    }
+
+    private fun lineClear(x: Float, y: Float, endX: Float, endY: Float): Boolean {
+        val dx = endX - x; val dy = endY - y
+        val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+        return distance < 1f || tilemap.raycastSolid(x, y, dx / distance, dy / distance, distance) >= distance
     }
 
     private fun updateEnemyAI(enemy: OakEntity, dt: Float) {
@@ -697,7 +772,11 @@ class OakGameEngine(
         player.lux = player.maxLux
         player.heat = 0f
         isGameOver = false
-        loadRoom(currentRoomId, 120f, 480f)
+        isVictory = false
+        if (currentRoomId == "CUSTOM_LEVEL") { resetTransient(); player.x = customSpawnX; player.y = customSpawnY; player.updateHitbox(); publishFrame(true); return }
+        val checkpoint = worldManager.rooms[checkpointRoom]
+        val spawnX = checkpoint?.initialMonolithX?.let { ((it / 32f).toInt() + 0.5f) * 32f } ?: 120f
+        loadRoom(checkpointRoom, spawnX, 500f)
         showBanner("Respawned at Monolith Altar.")
     }
 }

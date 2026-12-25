@@ -1,8 +1,8 @@
 package com.example.engine
 
 class OakCamera(
-    var viewportWidth: Float = 800f,
-    var viewportHeight: Float = 450f
+    var viewportWidth: Float = 960f,
+    var viewportHeight: Float = 540f
 ) {
     var x: Float = 0f
     var y: Float = 0f

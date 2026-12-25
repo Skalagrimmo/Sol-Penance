@@ -5,10 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import com.example.ui.components.SettingsView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.SettingsEntity
 import com.example.ui.screens.LevelBuilderScreen
@@ -35,7 +37,9 @@ class MainActivity : ComponentActivity() {
                 val currentSettings = settingsState ?: SettingsEntity()
                 var currentScreen by remember { mutableStateOf(ScreenState.TITLE_MENU) }
 
+                var showSettings by remember { mutableStateOf(false) }
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    Box(Modifier.fillMaxSize().padding(innerPadding)) {
                     when (currentScreen) {
                         ScreenState.TITLE_MENU -> {
                             TitleMenuScreen(
@@ -52,8 +56,7 @@ class MainActivity : ComponentActivity() {
                                     currentScreen = ScreenState.LEVEL_BUILDER
                                 },
                                 onOpenSettings = {
-                                    viewModel.startNewGame(1)
-                                    currentScreen = ScreenState.PLAYING_GAME
+                                    showSettings = true
                                 }
                             )
                         }
@@ -83,6 +86,13 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                    }
+                    if (showSettings) AlertDialog(
+                        onDismissRequest = { showSettings = false },
+                        title = { Text("Settings") },
+                        text = { Box(Modifier.heightIn(max = 220.dp)) { SettingsView(currentSettings, viewModel::updateSettings) } },
+                        confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Done") } }
+                    )
                 }
             }
         }

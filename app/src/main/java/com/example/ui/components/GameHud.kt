@@ -30,6 +30,7 @@ fun GameHud(
     onPauseClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    engine.hudTick // Observable snapshots at a lower refresh rate than the canvas.
     val player = engine.player
     val boss = engine.enemies.find { it.type == EntityType.BOSS_AETHELGARD && it.active }
 
@@ -218,7 +219,8 @@ fun GameHud(
             exit = fadeOut() + shrinkVertically(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp)
+                .padding(top = 58.dp)
+                .widthIn(max = 240.dp)
         ) {
             Surface(
                 color = Color(0xEE18201C),
@@ -252,7 +254,7 @@ fun GameHud(
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 56.dp)
+                    .padding(top = 105.dp)
                     .fillMaxWidth(0.6f)
                     .background(Color(0xDD0E1311), RoundedCornerShape(8.dp))
                     .border(1.dp, SunPlasmaOrange, RoundedCornerShape(8.dp))
@@ -285,11 +287,11 @@ fun GameHud(
             }
         }
 
-        // BOTTOM RIGHT: Active Spell Switcher HUD
+        // BOTTOM CENTER: Active Spell Switcher HUD
         Box(
             modifier = Modifier
                 .padding(16.dp)
-                .align(Alignment.BottomEnd)
+                .align(Alignment.BottomCenter)
                 .clickable { engine.switchNextSpell() }
                 .background(Color(0xCC0E1311), CircleShape)
                 .border(2.dp, StarCyan, CircleShape)

@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.LoreRelicEntity
 import com.example.data.local.SettingsEntity
 import com.example.game.OakGameEngine
@@ -43,7 +46,7 @@ fun PauseMenuDialog(
 ) {
     var activeTab by remember { mutableStateOf(PauseTab.MENU) }
 
-    Dialog(onDismissRequest = onResume) {
+    Dialog(onDismissRequest = onResume, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             color = Color(0xFF18201C),
             shape = RoundedCornerShape(16.dp),
@@ -104,7 +107,8 @@ fun PauseMenuDialog(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(16.dp),
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -275,6 +279,7 @@ fun SettingsView(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
