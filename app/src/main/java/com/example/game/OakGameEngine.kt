@@ -218,6 +218,8 @@ class OakGameEngine(
         if (directionX != 0f) player.facingRight = directionX > 0f
     }
 
+    fun releaseMove(direction: Float) { if (moveDirection == direction) inputMove(0f) }
+
     fun inputJump() {
         queue(KorGeInputEvent.Jump)
     }

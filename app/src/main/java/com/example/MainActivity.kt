@@ -6,12 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import com.example.ui.components.SettingsView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.SettingsEntity
 import com.example.ui.screens.LevelBuilderScreen
@@ -91,7 +90,7 @@ class MainActivity : ComponentActivity() {
                     if (showSettings) AlertDialog(
                         onDismissRequest = { showSettings = false },
                         title = { Text("Settings") },
-                        text = { Box(Modifier.heightIn(max = androidx.compose.ui.unit.Dp(280f)).verticalScroll(rememberScrollState())) { SettingsView(currentSettings, viewModel::updateSettings) } },
+                        text = { Box(Modifier.heightIn(max = 220.dp)) { SettingsView(currentSettings, viewModel::updateSettings) } },
                         confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Done") } }
                     )
                 }

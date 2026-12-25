@@ -106,19 +106,19 @@ fun MainGameScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. HUD Overlay
-        GameHud(
-            engine = engine,
-            onPauseClick = { engine.cancelInput(); isPaused = true },
-            modifier = Modifier.fillMaxSize()
-        )
-
         // 3. Touch Controls Overlay
         if (!isPaused && foreground && !engine.isGameOver && !engine.isVictory) TouchControlsOverlay(
             engine = engine,
             settings = settings,
             onUpdateSettings = onUpdateSettings,
             opacity = settings.touchControlsOpacity,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 2. HUD Overlay
+        GameHud(
+            engine = engine,
+            onPauseClick = { engine.cancelInput(); isPaused = true },
             modifier = Modifier.fillMaxSize()
         )
 
