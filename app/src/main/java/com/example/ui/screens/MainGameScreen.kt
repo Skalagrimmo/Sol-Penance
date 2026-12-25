@@ -17,6 +17,9 @@ import com.example.game.OakGameEngine
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.isActive
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 fun MainGameScreen(
@@ -29,34 +32,57 @@ fun MainGameScreen(
 ) {
     var isPaused by remember { mutableStateOf(false) }
 
-    // Game Engine Core Frame Loop
-    LaunchedEffect(isPaused, engine.isGameOver, engine.isVictory, settings.targetFps) {
-        var lastTime = System.nanoTime()
-        val targetFrameTimeNanos = 1_000_000_000L / settings.targetFps.coerceAtLeast(20)
-
+    // Display clock and one fixed-step simulation owner on the UI thread.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var foreground by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle, engine) {
+        val observer = LifecycleEventObserver { _, _ ->
+            foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (!foreground) engine.cancelInput()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); engine.cancelInput() }
+    }
+    val saveCallback by rememberUpdatedState(onSaveGame)
+    LaunchedEffect(isPaused, foreground, engine.isGameOver, engine.isVictory, settings.targetFps, settings.maxParticleCount, settings.performanceProfile) {
+        if (isPaused || !foreground || engine.isGameOver || engine.isVictory) return@LaunchedEffect
+        val step = 1.0 / 60.0
+        val target = settings.targetFps.coerceIn(30, 60)
+        val displayInterval = 1.0 / target
+        var lastTime = 0L
+        var accumulator = 0.0
+        var renderElapsed = 0.0
+        var hudElapsed = 0.0
+        var frames = 0
+        engine.targetFps = target
+        engine.maxParticlesConfig = settings.maxParticleCount
+        engine.performanceTier = settings.performanceProfile
         while (isActive) {
-            val now = System.nanoTime()
-            val deltaNanos = now - lastTime
+            val now = withFrameNanos { it }
+            if (lastTime == 0L) { lastTime = now; continue }
+            val dt = ((now - lastTime) / 1_000_000_000.0).coerceIn(0.0, 0.1)
             lastTime = now
-
-            val dt = (deltaNanos / 1_000_000_000f).coerceIn(0.001f, 0.1f)
-
-            if (!isPaused && !engine.isGameOver && !engine.isVictory) {
-                engine.update(dt)
-            }
-
-            // Update FPS metrics
-            engine.frameTimeMs = deltaNanos / 1_000_000f
-            engine.fps = if (deltaNanos > 0) (1_000_000_000L / deltaNanos).toInt() else settings.targetFps
-            engine.targetFps = settings.targetFps
-            engine.performanceTier = settings.performanceProfile
-
-            // Throttle to target FPS
-            val sleepNanos = targetFrameTimeNanos - (System.nanoTime() - now)
-            if (sleepNanos > 0) {
-                kotlinx.coroutines.delay(sleepNanos / 1_000_000L)
-            } else {
-                kotlinx.coroutines.yield()
+            accumulator += dt
+            renderElapsed += dt
+            hudElapsed += dt
+            if (renderElapsed + 0.001 >= displayInterval) {
+                var ticks = 0
+                while (accumulator + 0.000001 >= step && ticks < 6 && !engine.isGameOver && !engine.isVictory) {
+                    engine.update(step.toFloat())
+                    accumulator = (accumulator - step).coerceAtLeast(0.0)
+                    ticks++
+                }
+                if (ticks == 6) accumulator = accumulator.coerceAtMost(step)
+                renderElapsed %= displayInterval
+                frames++
+                val refresh = hudElapsed >= 0.25 || engine.isGameOver || engine.isVictory
+                if (refresh) {
+                    engine.fps = (frames / hudElapsed.coerceAtLeast(0.001)).toInt()
+                    engine.frameTimeMs = (hudElapsed * 1000 / frames).toFloat()
+                    frames = 0; hudElapsed = 0.0
+                }
+                engine.publishFrame(refresh)
+                if (engine.consumeCheckpointSave()) saveCallback()
             }
         }
     }
@@ -83,12 +109,12 @@ fun MainGameScreen(
         // 2. HUD Overlay
         GameHud(
             engine = engine,
-            onPauseClick = { isPaused = true },
+            onPauseClick = { engine.cancelInput(); isPaused = true },
             modifier = Modifier.fillMaxSize()
         )
 
         // 3. Touch Controls Overlay
-        TouchControlsOverlay(
+        if (!isPaused && foreground && !engine.isGameOver && !engine.isVictory) TouchControlsOverlay(
             engine = engine,
             settings = settings,
             onUpdateSettings = onUpdateSettings,

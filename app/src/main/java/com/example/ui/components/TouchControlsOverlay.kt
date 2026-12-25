@@ -99,13 +99,11 @@ fun TouchControlsOverlay(
                                     } else {
                                         if (totalDx > threshold) {
                                             // Swipe Right -> Solar Dash Right
-                                            engine.inputMove(1f)
-                                            engine.inputSolarDash()
+                                            engine.inputDirectionalDash(1f)
                                             gestureFeedbackText = "SWIPE RIGHT ➔ SOLAR DASH"
                                         } else if (totalDx < -threshold) {
                                             // Swipe Left -> Solar Dash Left
-                                            engine.inputMove(-1f)
-                                            engine.inputSolarDash()
+                                            engine.inputDirectionalDash(-1f)
                                             gestureFeedbackText = "SWIPE LEFT ➔ SOLAR DASH"
                                         }
                                     }
@@ -324,7 +322,7 @@ fun TouchControlsOverlay(
                         testTag = "btn_move_left",
                         color = SolarGold,
                         onPress = { if (!isEditLayoutMode) engine.inputMove(-1f) },
-                        onRelease = { if (!isEditLayoutMode) engine.inputMove(0f) }
+                        onRelease = { engine.inputMove(0f) }
                     )
 
                     TouchActionButton(
@@ -427,14 +425,21 @@ fun TouchActionButton(
     onPress: () -> Unit,
     onRelease: (() -> Unit)? = null
 ) {
+    val currentPress by rememberUpdatedState(onPress)
+    val currentRelease by rememberUpdatedState(onRelease)
     Surface(
-        onClick = onPress,
         shape = CircleShape,
         color = Color(0xCC18201C),
         border = androidx.compose.foundation.BorderStroke(2.dp, color),
         modifier = Modifier
             .size(sizeDp.dp)
             .testTag(testTag)
+            .pointerInput(testTag) {
+                detectTapGestures(onPress = {
+                    currentPress()
+                    try { tryAwaitRelease() } finally { currentRelease?.invoke() }
+                })
+            }
     ) {
         Box(
             contentAlignment = Alignment.Center,

@@ -27,6 +27,7 @@ fun OakCanvasRenderer(
             .fillMaxSize()
             .background(Color(0xFF0E1311))
     ) {
+        engine.renderTick // Observable invalidation, read in draw phase.
         val proj = UniversalScaleProjection(
             screenWidth = size.width,
             screenHeight = size.height,

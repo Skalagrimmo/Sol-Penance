@@ -42,7 +42,7 @@ class OakWorldManager {
             widthCols = 32,
             heightRows = 20,
             portals = listOf(
-                RoomPortal(30, 15, "ROOM_VERDANT_CANOPY_2", 100f, 480f, "To Vine Shaft")
+                RoomPortal(30, 16, "ROOM_VERDANT_CANOPY_2", 144f, 500f, "To Vine Shaft")
             ),
             initialMonolithX = 200f,
             initialMonolithY = 480f,
@@ -59,9 +59,12 @@ class OakWorldManager {
             widthCols = 25,
             heightRows = 30,
             portals = listOf(
-                RoomPortal(2, 15, "ROOM_VERDANT_CANOPY_1", 900f, 480f, "To Spire Threshold"),
-                RoomPortal(22, 5, "ROOM_PRISM_SANCTUM_1", 100f, 480f, "To Prism Sanctum")
+                RoomPortal(2, 16, "ROOM_VERDANT_CANOPY_1", 900f, 480f, "To Spire Threshold"),
+                RoomPortal(22, 5, "ROOM_PRISM_SANCTUM_1", 144f, 500f, "To Prism Sanctum")
             ),
+            relicChestId = "RELIC_VINE_SIGIL",
+            chestX = 245f,
+            chestY = 500f,
             abilityUnlock = "WALL_CLING"
         )
 
@@ -72,8 +75,8 @@ class OakWorldManager {
             widthCols = 35,
             heightRows = 20,
             portals = listOf(
-                RoomPortal(2, 15, "ROOM_VERDANT_CANOPY_2", 650f, 160f, "To Vine Shaft"),
-                RoomPortal(33, 15, "ROOM_BRASS_CATACOMBS_1", 100f, 480f, "To Catacombs")
+                RoomPortal(2, 16, "ROOM_VERDANT_CANOPY_2", 650f, 160f, "To Vine Shaft"),
+                RoomPortal(33, 16, "ROOM_BRASS_CATACOMBS_1", 144f, 500f, "To Catacombs")
             ),
             initialMonolithX = 250f,
             initialMonolithY = 480f,
@@ -90,8 +93,8 @@ class OakWorldManager {
             widthCols = 40,
             heightRows = 22,
             portals = listOf(
-                RoomPortal(2, 15, "ROOM_PRISM_SANCTUM_1", 950f, 480f, "To Prism Gallery"),
-                RoomPortal(38, 15, "ROOM_SOLAR_CORE_BOSS", 120f, 500f, "To Solar Core")
+                RoomPortal(2, 16, "ROOM_PRISM_SANCTUM_1", 950f, 480f, "To Prism Gallery"),
+                RoomPortal(38, 16, "ROOM_SOLAR_CORE_BOSS", 120f, 500f, "To Solar Core")
             ),
             initialMonolithX = 220f,
             initialMonolithY = 480f,
@@ -108,7 +111,7 @@ class OakWorldManager {
             widthCols = 36,
             heightRows = 22,
             portals = listOf(
-                RoomPortal(2, 15, "ROOM_BRASS_CATACOMBS_1", 1100f, 480f, "To Battery Vault")
+                RoomPortal(2, 16, "ROOM_BRASS_CATACOMBS_1", 1144f, 500f, "To Battery Vault")
             ),
             initialMonolithX = 150f,
             initialMonolithY = 500f
@@ -150,6 +153,12 @@ class OakWorldManager {
                 }
                 // Spikes hazard pit in middle
                 if (roomId == "ROOM_VERDANT_CANOPY_2") {
+                    for (c in 6..11) map.setTile(c, 15, OakTilemap.TILE_ONE_WAY_LEDGE)
+                    for (c in 9..14) map.setTile(c, 13, OakTilemap.TILE_ONE_WAY_LEDGE)
+                    for (c in 12..17) map.setTile(c, 11, OakTilemap.TILE_ONE_WAY_LEDGE)
+                    for (c in 15..20) map.setTile(c, 9, OakTilemap.TILE_ONE_WAY_LEDGE)
+                    for (c in 18..23) map.setTile(c, 7, OakTilemap.TILE_ONE_WAY_LEDGE)
+                    for (c in 20..23) map.setTile(c, 6, OakTilemap.TILE_ONE_WAY_LEDGE)
                     for (c in 10..15) map.setTile(c, floorRow, OakTilemap.TILE_SPIKE_HAZARD)
                 }
             }

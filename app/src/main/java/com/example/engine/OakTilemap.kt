@@ -50,13 +50,13 @@ class OakTilemap(
             tiles[idx] = type
             if (interactId.isNotEmpty()) {
                 interactables[idx] = interactId
-            }
+            } else interactables.remove(idx)
         }
     }
 
     fun isSolidTile(c: Int, r: Int): Boolean {
         val t = getTile(c, r)
-        return t == TILE_BRASS_WALL || t == TILE_PRISM_DOOR
+        return t == TILE_BRASS_WALL || t == TILE_PRISM_DOOR || t == TILE_SPIKE_HAZARD
     }
 
     fun isClimbable(c: Int, r: Int): Boolean {
@@ -72,6 +72,7 @@ class OakTilemap(
     }
 
     fun getInteractId(c: Int, r: Int): String {
+        if (c !in 0 until cols || r !in 0 until rows) return ""
         return interactables[r * cols + c] ?: ""
     }
 
@@ -86,9 +87,10 @@ class OakTilemap(
         var curY = startY
 
         while (dist < maxDistance) {
-            curX += dirX * step
-            curY += dirY * step
-            dist += step
+            val advance = step.coerceAtMost(maxDistance - dist)
+            curX += dirX * advance
+            curY += dirY * advance
+            dist += advance
 
             val col = (curX / tileSize).toInt()
             val row = (curY / tileSize).toInt()

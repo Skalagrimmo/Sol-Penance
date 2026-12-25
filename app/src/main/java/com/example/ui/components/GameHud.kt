@@ -30,6 +30,7 @@ fun GameHud(
     onPauseClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    engine.hudTick // Observable snapshots at a lower refresh rate than the canvas.
     val player = engine.player
     val boss = engine.enemies.find { it.type == EntityType.BOSS_AETHELGARD && it.active }
 

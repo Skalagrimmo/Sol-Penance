@@ -83,6 +83,10 @@ class OakParticle {
 class OakParticlePool(capacity: Int = 150) {
     val pool = Array(capacity) { OakParticle() }
     var activeLimit = capacity
+        set(value) {
+            field = value.coerceIn(0, pool.size)
+            for (i in field until pool.size) pool[i].active = false
+        }
 
     fun emit(
         x: Float,
